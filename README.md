@@ -1,11 +1,11 @@
 # TIDELEDGER — read the current to set your depth, depth chooses the species, tension lands the fish, the ledger funds deeper water
 
-![make.fun competition](https://make.fun/badge/best-fishing-game-20261213-1200.svg)
-![rank](https://make.fun/badge/best-fishing-game-20261213-1200/faris-ecohomes/best-fishing-game-20261213-1200/rank.svg)
-![reward](https://make.fun/badge/best-fishing-game-20261213-1200/faris-ecohomes/best-fishing-game-20261213-1200/reward.svg)
+[![make.fun competition](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+[![rank](https://make.fun/badge/best-fishing-game-20261213-1200/faris-ecohomes/best-fishing-game-20261213-1200/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200/leaderboard)
+[![reward](https://make.fun/badge/best-fishing-game-20261213-1200/faris-ecohomes/best-fishing-game-20261213-1200/reward.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 
 Entered in the make.fun best fishing game bounty:
-https://make.fun/bounty/best-fishing-game-20261213-1200
+[https://make.fun/bounty/best-fishing-game-20261213-1200](https://make.fun/bounty/best-fishing-game-20261213-1200)
 
 ## The mechanic chain
 
