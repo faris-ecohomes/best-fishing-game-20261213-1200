@@ -1,7 +1,7 @@
 // All drawing for Tideledger: sky, cross-section sea with labelled
 // depth bands, the boat, the bending rod, the line, the fish on it,
 // and the ledger/shop panels that show what the day was worth.
-import { BAITS, DEPTH_BANDS, RODS, SPOTS, SPECIES } from "./current-and-depth.js";
+import { ALL_VARIANTS, BAITS, DEPTH_BANDS, RODS, SPOT_CONDITIONS, SPOTS, SPECIES, TIDE_STATES } from "./current-and-depth.js";
 import { tensionLabel } from "./tension-reel.js";
 import { currentQuest, dayWorthLine, questProgress, shopRows } from "./species-ledger.js";
 
@@ -252,16 +252,18 @@ function drawRightPanels(ctx, state) {
   const bait = BAITS.find((b) => b.id === ledger.baitId);
   const rod = RODS.find((r) => r.id === ledger.rodId);
   text(ctx, "Bait: " + bait.name + "   Rod: " + rod.name, x + 14, 166, 14, "#cfe8f5");
-  text(ctx, "Spot: " + state.spot.name + "  current " + state.spot.current.toFixed(1) + (state.currentDir > 0 ? " ->" : " <-"), x + 14, 186, 14, "#cfe8f5");
+  const tide = TIDE_STATES[state.tideIndex];
+  text(ctx, state.spot.name + " - " + tide.name + "  current " + (state.spot.current * tide.currentMul).toFixed(1) + (state.currentDir > 0 ? " ->" : " <-") + "  shift in " + state.castsUntilShift, x + 14, 186, 13, "#cfe8f5", true);
   // ledger panel
-  panel(ctx, x, 198, w, 196, "CATCH LEDGER - " + dayWorthLine(ledger));
-  if (!ledger.catches.length) text(ctx, "No fish yet. Cast, sink, wait for the !", x + 14, 232, 14, "#9fc4d8");
+  panel(ctx, x, 198, w, 196, "CATCH LEDGER");
+  text(ctx, dayWorthLine(ledger), x + 150, 220, 14, "#aee2f5", true);
+  if (!ledger.catches.length) text(ctx, "No fish yet. Cast, sink, wait for the !", x + 14, 248, 14, "#9fc4d8");
   ledger.catches.slice(0, 6).forEach((c, i) => {
-    const y = 232 + i * 24;
+    const y = 248 + i * 22;
     text(ctx, (i + 1) + ". " + c.name, x + 14, y, 15, "#eaf4fa", i === 0);
     text(ctx, c.kg.toFixed(1) + "kg  " + c.depth + "m  +" + c.coins + "c", x + 226, y, 14, "#ffd76a", true);
   });
-  text(ctx, "Species logged: " + ledger.speciesSeen.size + " / " + SPECIES.length + "   Best: " + ledger.bestKg.toFixed(1) + " kg   Snapped: " + ledger.snapped, x + 14, 382, 13, "#9fc4d8");
+  text(ctx, "Morphs logged: " + ledger.speciesSeen.size + "/" + ALL_VARIANTS.length + " (" + SPECIES.length + "x5)  Best " + ledger.bestKg.toFixed(1) + "kg  Snapped " + ledger.snapped, x + 14, 386, 12.5, "#9fc4d8");
   // shop + quest panel
   panel(ctx, x, 402, w, 240, "HARBOUR SHOP - coins " + ledger.coins);
   const rows = shopRows(ledger);
@@ -279,7 +281,8 @@ function drawRightPanels(ctx, state) {
   text(ctx, "progress " + (typeof prog === "number" ? Math.round(prog * 10) / 10 : prog) + " / " + quest.target + "   reward " + quest.reward + "c" + (ledger.questDone ? "  DONE" : ""), x + 14, 578, 14, "#cfe8f5");
   ctx.fillStyle = "#0d2c40"; ctx.fillRect(x + 14, 588, w - 28, 12);
   ctx.fillStyle = "#ffd76a"; ctx.fillRect(x + 14, 588, (w - 28) * Math.min(1, prog / quest.target), 12);
-  text(ctx, state.message, x + 14, 628, 14, "#aef0c0", true);
+  text(ctx, "DAY QUEST: " + state.dayQuest.text + "  (" + state.dayQuest.reward + "c)", x + 14, 618, 13.5, "#aee2f5", true);
+  text(ctx, state.message, x + 14, 636, 12.5, "#aef0c0");
 }
 
 function drawTopAndBottom(ctx, state) {
@@ -298,8 +301,8 @@ function drawTopAndBottom(ctx, state) {
     text(ctx, spot.name, x + 8, 666, 12.5, active ? "#07273c" : "#eaf4fa", true);
     text(ctx, open ? spot.blurb : "opens at " + spot.unlock + "c", x + 8, 680, 10.5, active ? "#3a4a5a" : "#9fc4d8");
   });
-  text(ctx, SPECIES.length + " species - 5 depth bands - 6 spots - 6 baits - 5 rods - 7 quests", 900, 666, 14, "#ffd76a", true);
-  text(ctx, "SPACE hold/release cast - W/S depth - SPACE hook + reel - A/D spot - B bait - 1-3 buy", 900, 686, 12.5, "#cfe8f5");
+  text(ctx, ALL_VARIANTS.length + " named morphs - " + SPOT_CONDITIONS.length + " spot-tides - 6 baits - 5 rods", 896, 666, 14, "#ffd76a", true);
+  text(ctx, "SPACE cast/hook/reel - W/S depth - A/D spot - B bait - 1-3 buy", 896, 686, 12.5, "#cfe8f5");
   text(ctx, state.hint, 12, 708, 15, "#aef0c0", true);
 }
 
@@ -311,6 +314,13 @@ export function drawGame(ctx, state) {
   drawLineAndHook(ctx, state, tip);
   drawRightPanels(ctx, state);
   drawTopAndBottom(ctx, state);
+  if (state.advice) {
+    const fix = state.advice.startsWith("FIX");
+    ctx.fillStyle = fix ? "rgba(120,30,20,0.92)" : "rgba(7,39,60,0.92)";
+    ctx.beginPath(); ctx.roundRect(10, 606, 864, 30, 8); ctx.fill();
+    ctx.strokeStyle = fix ? "#ff9a8a" : "#ffd76a"; ctx.lineWidth = 1.5; ctx.stroke();
+    text(ctx, state.advice, 22, 627, 15, fix ? "#ffd9d2" : "#ffe9c4", true);
+  }
   if (state.banner) {
     ctx.fillStyle = "rgba(7,39,60,0.88)";
     ctx.beginPath(); ctx.roundRect(190, 250, 520, 130, 14); ctx.fill();

@@ -24,7 +24,7 @@ export function stepFight(fight, reeling, dt, rand) {
   if (fight.surge > 0) {
     fight.surge -= dt;
     fight.distance += power * 3.4 * dt * fight.stamina;
-    fight.tension += (reeling ? 0.55 : 0.10) * power * dt / fight.rodStrength;
+    fight.tension += (reeling ? 0.5 : 0.035) * power * dt / fight.rodStrength;
     fight.shake = Math.min(1, fight.shake + dt * 6);
     if (fight.surge <= 0) fight.restFor = 0.7 + rand() * 1.6 * (1.4 - fight.stamina);
   } else {
@@ -32,7 +32,7 @@ export function stepFight(fight, reeling, dt, rand) {
     fight.shake = Math.max(0, fight.shake - dt * 3);
     if (reeling) {
       fight.distance -= (7.5 * fight.rodStrength) * dt;
-      fight.tension += 0.16 * power * dt / fight.rodStrength;
+      fight.tension += 0.11 * power * dt / fight.rodStrength;
       fight.stamina -= dt * 0.055 * (0.6 + power * 0.3);
     } else {
       fight.tension -= 0.34 * dt;

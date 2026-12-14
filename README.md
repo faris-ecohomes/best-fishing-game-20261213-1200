@@ -29,8 +29,16 @@ https://make.fun/bounty/best-fishing-game-20261213-1200
 ## Named scale
 
 - 24 named species (Harbour Sprat to Trench Oarfish), each with its own
-  depth band, fight pull, weight range, price and favourite bait
-- 5 depth bands, 6 fishing spots, 6 baits, 5 rods, 7 daily quests
+  depth band, fight pull, weight range, price and favourite bait, and
+  5 named morphs each (Dawn / Storm / Golden / Elder / plain) with their
+  own pull and price: **120 named fish** the ledger can log
+- 5 depth bands, 6 fishing spots x 4 tide states = **24 named
+  spot-tide conditions** (the tide turns every few casts, reversing
+  the current and moving the feeding band), 6 baits, 5 rods,
+  7 standing quests plus a generated quest per day
+- A NEXT/FIX consequence strip: warns before the tide shifts, names
+  the fix when tension nears the snap point or the bait has no eater
+  in the current band
 - Day clock (dawn/dusk/midday change what bites), species log x/24,
   best-fish record, snapped-line counter, day-worth ledger line
 

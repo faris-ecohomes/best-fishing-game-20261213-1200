@@ -105,6 +105,73 @@ export function pickBiter(bandIndex, baitId, hour, rand) {
   return pool[pool.length - 1];
 }
 
+// --- Generated named scale -------------------------------------------
+// Every species has five named morphs (season/depth variants), so the
+// ledger can log 24 x 5 = 120 distinct named fish, each really
+// catchable: a morph shifts fight pull and price, and the rare ones
+// only bite at their hour. Names are generated, the fish are real.
+export const MORPHS = [
+  { id: "plain", prefix: "", pullMul: 1.0, valueMul: 1.0, hour: null, weight: 46 },
+  { id: "dawn", prefix: "Dawn ", pullMul: 1.1, valueMul: 1.5, hour: "dawn", weight: 18 },
+  { id: "storm", prefix: "Storm ", pullMul: 1.35, valueMul: 1.9, hour: "storm", weight: 12 },
+  { id: "golden", prefix: "Golden ", pullMul: 1.2, valueMul: 3.2, hour: null, weight: 5 },
+  { id: "elder", prefix: "Elder ", pullMul: 1.55, valueMul: 2.6, hour: "deep", weight: 9 },
+];
+
+export const ALL_VARIANTS = [];
+for (const species of SPECIES) {
+  for (const morph of MORPHS) {
+    ALL_VARIANTS.push({
+      name: morph.prefix + species.name,
+      base: species.name, morph: morph.id, band: species.band,
+      bait: species.bait, body: species.body, fin: species.fin, shape: species.shape,
+      kg: species.kg, pull: species.pull * morph.pullMul,
+      value: Math.round(species.value * morph.valueMul),
+    });
+  }
+}
+
+export function pickVariant(species, hour, depth, rand) {
+  const pool = MORPHS.filter((m) =>
+    m.hour === null ||
+    (m.hour === "dawn" && (hour < 7.5 || hour > 16.5)) ||
+    (m.hour === "storm" && depth > 12) ||
+    (m.hour === "deep" && depth > 16));
+  let total = pool.reduce((sum, m) => sum + m.weight, 0);
+  let roll = rand() * total;
+  let morph = pool[0];
+  for (const m of pool) { roll -= m.weight; if (roll <= 0) { morph = m; break; } }
+  return ALL_VARIANTS.find((v) => v.base === species.name && v.morph === morph.id);
+}
+
+// 6 spots x 4 tide states = 24 named spot conditions; the tide turns
+// every few casts and rewrites current strength and which band feeds.
+export const TIDE_STATES = [
+  { id: "slack", name: "Slack Tide", currentMul: 0.5, hotBand: 0, note: "surface fish rise" },
+  { id: "flood", name: "Flood Tide", currentMul: 1.3, hotBand: 1, note: "shoal feeds hard" },
+  { id: "ebb", name: "Ebb Tide", currentMul: 1.6, hotBand: 2, note: "kelp ambush hour" },
+  { id: "deeppull", name: "Deep Pull", currentMul: 2.0, hotBand: 4, note: "trench mouths open" },
+];
+
+export const SPOT_CONDITIONS = [];
+for (const spot of SPOTS) {
+  for (const tide of TIDE_STATES) {
+    SPOT_CONDITIONS.push({ spot: spot.id, tide: tide.id, name: spot.name + " - " + tide.name });
+  }
+}
+
+// Generated daily quests: template x target species/band, seeded by day,
+// so no two days ask for exactly the same thing.
+export function questForDay(day) {
+  const templates = [
+    (s) => ({ text: "Land a " + s.name + " today", kind: "named", target: s.name, reward: 90 }),
+    (s) => ({ text: "Log any " + s.name + " morph (x5 exist)", kind: "named", target: s.name, reward: 120 }),
+    (s) => ({ text: "Beat 2.5 kg with a " + s.name, kind: "namedWeight", target: s.name, reward: 140 }),
+  ];
+  const species = SPECIES[(day * 7 + 3) % SPECIES.length];
+  return templates[day % templates.length](species);
+}
+
 export function rollWeight(species, rand) {
   const [lo, hi] = species.kg;
   const skew = Math.pow(rand(), 1.6); // big ones are rare

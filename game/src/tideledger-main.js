@@ -1,7 +1,7 @@
 // Tideledger main loop: aim and charge the cast, sink the bait through
 // the bands while the current pushes it, read the bite, then fight the
 // fish on tension until it lands in the ledger or the line snaps.
-import { BAITS, RODS, SPOTS, SPECIES, bandAtDepth, pickBiter, rollWeight } from "./current-and-depth.js";
+import { ALL_VARIANTS, BAITS, RODS, SPOTS, SPECIES, TIDE_STATES, bandAtDepth, pickBiter, pickVariant, questForDay, speciesInBand, rollWeight } from "./current-and-depth.js";
 import { castRange, newFight, sinkRate, stepFight } from "./tension-reel.js";
 import { buyRow, checkQuest, newLedger, nextDay, recordCatch, shopRows } from "./species-ledger.js";
 import { VIEW, depthToY, drawGame } from "./harbour-render.js";
@@ -20,7 +20,11 @@ const state = {
   currentDir: 1, spot: SPOTS[0], ledger: newLedger(),
   message: "Hold SPACE to charge your cast.", hint: "", banner: null, bannerFor: 0,
   keys: new Set(), castsToday: 0,
+  tideIndex: 1, castsUntilShift: 4, advice: "", dayQuest: questForDay(1),
 };
+
+export function tide() { return TIDE_STATES[state.tideIndex]; }
+export function effectiveCurrent() { return state.spot.current * tide().currentMul; }
 
 function rod() { return RODS.find((r) => r.id === state.ledger.rodId); }
 function setMessage(m) { state.message = m; }
@@ -30,7 +34,16 @@ function startCast() {
   state.phase = "cast"; state.castT = 0;
   state.hookDistance = castRange(state.power, rod());
   state.castsToday += 1;
-  setMessage("Cast away - " + Math.round(state.hookDistance) + " m out.");
+  state.castsUntilShift -= 1;
+  if (state.castsUntilShift <= 0) {
+    state.tideIndex = (state.tideIndex + 1) % TIDE_STATES.length;
+    state.currentDir *= -1;
+    state.castsUntilShift = 3 + Math.floor(rand() * 3);
+    banner("TIDE TURNS: " + tide().name, state.spot.name + " - " + tide().note + ". Current now " + effectiveCurrent().toFixed(1) + (state.currentDir > 0 ? " ->" : " <-"),
+      "Hot band: " + ["Surface", "Shoal", "Kelp", "Reef", "Trench"][tide().hotBand] + ". Re-read the arrows before you cast.");
+  } else {
+    setMessage("Cast away - " + Math.round(state.hookDistance) + " m out. Tide shifts in " + state.castsUntilShift + " casts.");
+  }
 }
 function splashDown() {
   state.phase = "sink"; state.depth = 0.4; state.approach = null; state.biteWindow = 0;
@@ -43,7 +56,8 @@ function beginApproach() {
   state.approach = { species, gap: 150 };
 }
 function hookFish() {
-  const species = state.approach.species;
+  const base = state.approach.species;
+  const species = pickVariant(base, state.hour, state.depth, rand); // one of 120 named morphs
   const weight = rollWeight(species, rand);
   state.fight = newFight(species, weight, rod(), rand);
   state.hookDistance = Math.max(10, state.fight.distance);
@@ -54,7 +68,7 @@ function landFish() {
   const f = state.fight;
   const entry = recordCatch(state.ledger, f.species, f.weightKg, state.depth);
   banner("LANDED: " + f.species.name, f.weightKg.toFixed(1) + " kg from " + Math.round(state.depth) + " m  =  +" + entry.coins + " coins",
-    "Ledger: " + state.ledger.totalCaught + " fish, " + state.ledger.speciesSeen.size + "/" + SPECIES.length + " species, " + state.ledger.coins + " coins");
+    "Ledger: " + state.ledger.totalCaught + " fish, " + state.ledger.speciesSeen.size + "/" + ALL_VARIANTS.length + " named morphs, " + state.ledger.coins + " coins");
   const quest = checkQuest(state.ledger);
   if (quest) setMessage("Quest done: " + quest.text + "  +" + quest.reward + "c");
   else setMessage("In the ledger. Hold SPACE to cast again, or buy gear [1-3].");
@@ -74,7 +88,8 @@ function step(dt) {
   state.hour += dt * 0.045; // a fishing day in about five minutes
   if (state.hour >= 19) {
     state.hour = 5.6; nextDay(state.ledger); state.castsToday = 0;
-    banner("DAY " + state.ledger.day, "New quest, new tide. The ledger carries over.", "Goal: open the Lantern Trench (900c) and log all " + SPECIES.length + " species.");
+    state.dayQuest = questForDay(state.ledger.day);
+    banner("DAY " + state.ledger.day, "New quest, new tide. The ledger carries over.", "Goal: open the Lantern Trench (900c) and log all " + ALL_VARIANTS.length + " named morphs.");
   }
   if (state.bannerFor > 0) { state.bannerFor -= dt; if (state.bannerFor <= 0) state.banner = null; }
   state.bandIndex = bandAtDepth(state.depth);
@@ -92,7 +107,7 @@ function step(dt) {
     if (keys.has("KeyS")) state.depth += 7 * dt;
     if (!keys.has("KeyW") && !keys.has("KeyS")) state.depth += sinkRate(state.ledger.baitId) * dt * 0.35;
     state.depth = Math.max(0.4, Math.min(state.spot.maxDepth, state.depth));
-    state.hookDistance += state.currentDir * state.spot.current * dt * 0.55;
+    state.hookDistance += state.currentDir * effectiveCurrent() * dt * 0.55;
     state.hookDistance = Math.max(6, Math.min(46, state.hookDistance));
     if (state.biteWindow > 0) {
       state.biteWindow -= dt;
@@ -112,6 +127,13 @@ function step(dt) {
     if (result === "landed") landFish();
     else if (result === "snapped" || result === "escaped") loseFish(result);
   }
+  // Next-consequence advice: name the specific fix before it costs a fish.
+  if (state.fight && state.fight.tension > 0.8) state.advice = "FIX: release SPACE now - tension " + Math.round(state.fight.tension * 100) + "%, snap at 100%.";
+  else if (state.phase === "wait" && !speciesInBand(state.bandIndex).some((s) => s.bait === state.ledger.baitId))
+    state.advice = "FIX: no " + state.ledger.baitId + "-eater lives in this band - press B or change depth (W/S).";
+  else if (state.phase === "wait" && state.bandIndex !== tide().hotBand)
+    state.advice = "NEXT: " + tide().name + " feeds the " + ["Surface", "Shoal", "Kelp", "Reef", "Trench"][tide().hotBand] + " band; tide shifts in " + state.castsUntilShift + " casts.";
+  else state.advice = "NEXT: tide shifts in " + state.castsUntilShift + " casts - current will reverse and the hot band moves.";
   state.hint = state.phase === "aim" ? "Hold SPACE: charge cast. A/D: change spot. B: change bait. The current arrow is pushing your bait sideways."
     : state.phase === "wait" ? "W/S: depth. Watch the band label - species live in bands. Press SPACE on the !"
     : state.phase === "fight" ? "Hold SPACE while it rests. RELEASE while it runs or the line snaps at the white mark."
@@ -166,19 +188,20 @@ function setupShot(kind) {
   ledger.baitId = "shrimp"; ledger.rodId = "carbon";
   state.spot = SPOTS[2]; state.currentDir = 1; state.hour = 17.4;
   const demoCatches = [
-    ["Coral Grouper", 3.4, 24], ["Amber Jacklet", 2.1, 8], ["Mossback Cod", 2.8, 15],
-    ["Gullwing Mackerel", 1.2, 3], ["Copper Bream", 1.6, 7], ["Velvet Ling", 1.9, 14],
+    ["Golden Coral Grouper", 3.4, 24], ["Amber Jacklet", 2.1, 8], ["Elder Mossback Cod", 2.8, 15],
+    ["Gullwing Mackerel", 1.2, 3], ["Dawn Copper Bream", 1.6, 7], ["Velvet Ling", 1.9, 14],
   ];
   for (const [name, kg, depth] of demoCatches.reverse()) {
-    recordCatch(ledger, SPECIES.find((s) => s.name === name), kg, depth);
+    recordCatch(ledger, ALL_VARIANTS.find((s) => s.name === name), kg, depth);
   }
-  ledger.coins = 486; // shop prices stay readable in frame
+  ledger.coins = 486; ledger.dayCoins = 214; // shop prices stay readable in frame
+  state.tideIndex = 2; state.castsUntilShift = 2; state.dayQuest = questForDay(3);
   if (kind === "fight" || kind === "cover") {
-    const species = SPECIES.find((s) => s.name === "Reef Emperor");
+    const species = ALL_VARIANTS.find((s) => s.name === "Elder Reef Emperor");
     state.fight = newFight(species, 4.6, rod(), rand);
     state.fight.distance = 17; state.fight.tension = 0.74; state.fight.surge = 0.6; state.fight.shake = 0.8;
     state.phase = "fight"; state.depth = 21; state.hookDistance = 17;
-    setMessage("Reef Emperor running - ease off, then reel it home.");
+    setMessage("Elder Reef Emperor running - ease off, then reel it home.");
   } else if (kind === "bite") {
     state.phase = "wait"; state.depth = 13; state.hookDistance = 24;
     state.approach = { species: SPECIES.find((s) => s.name === "Coral Grouper"), gap: 30 };
